@@ -1,8 +1,9 @@
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
 using UnityEngine.InputSystem;
+using Unity.Netcode;
 
-public class PlayerMovement : MonoBehaviour
+public class PlayerMovement : NetworkBehaviour
 {
     [SerializeField] float moveSpeed = 6f;
     [SerializeField] float dodgeDistance = 3f;
@@ -43,6 +44,10 @@ public class PlayerMovement : MonoBehaviour
     float currentHorizontal;
 
     [SerializeField] Transform cameraTransform;
+    [SerializeField] Camera playerCamera;
+    [SerializeField] GameObject cinemachineCam;
+
+
 
 
     void Awake()
@@ -51,6 +56,10 @@ public class PlayerMovement : MonoBehaviour
         input = new PlayerInputActions();
 
         animator = GetComponentInChildren<Animator>();
+
+        // AUTO FIND CAMERA
+        if (cameraTransform == null)
+            cameraTransform = Camera.main.transform;
     }
 
     void OnEnable()
@@ -88,8 +97,35 @@ public class PlayerMovement : MonoBehaviour
         input.Player.Disable();
     }
 
+    public override void OnNetworkSpawn()
+    {
+        if (!IsOwner)
+        {
+              
+
+            // Disable camera for non-owners
+            if (playerCamera != null)
+                playerCamera.enabled = false;
+
+            if (cinemachineCam != null)
+                // kill cinemachine
+                cinemachineCam.SetActive(false);
+
+            // kill audio
+            AudioListener listener = playerCamera.GetComponent<AudioListener>();
+            if (listener != null) listener.enabled = false;
+
+            rb.isKinematic = true; //disabling physics for non owners, since we will just be updating their position via network
+            enabled = false;
+        }
+    }
+
+
     void Update()
     {
+        if (!IsOwner) return;
+
+
         if (Keyboard.current.escapeKey.wasPressedThisFrame)
         {
             Cursor.lockState = CursorLockMode.None;
@@ -126,6 +162,9 @@ public class PlayerMovement : MonoBehaviour
 
     void FixedUpdate()
     {
+
+        if (!IsOwner) return;
+
 
         if (!Application.isFocused)
         {
